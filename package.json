@@ -7,7 +7,13 @@
     "bb",
     "bb-plugin",
     "skill",
-    "mention"
+    "skills",
+    "composer",
+    "mention",
+    "agent-context",
+    "skill-md",
+    "acp",
+    "context"
   ],
   "license": "MIT",
   "scripts": {
@@ -22,13 +28,23 @@
   },
   "bb": {
     "name": "Skill command",
-    "description": "Type $skill:<name> in the composer, pick a bb skill (project, user, plugin, or provider-native), and let bb resolve it to an agent-only context with the absolute SKILL.md path on the thread's host.",
+    "description": "Type $ in the composer and pull any bb skill into the thread as agent-only context. Picking a skill attaches a context naming its absolute SKILL.md path on the thread's host, so a remote thread resolves to the remote path. The menu is bb's own skill index for the thread's project and environment, covering bb-staged skills and the skills indexed for Codex, Claude Code, Pi, Cursor, OpenCode, omp, Grok Build, Hermes Agent and ACP agents, with the provider named on each row. `$skill:<name>` and `$<name>` match the same entry, and a skill whose file cannot be found falls back to `bb skill list` instead of blocking the send. While it is installed this plugin holds the `$` composer trigger, so bb's built-in `$` skill command does not open; the `/` skill menu is unchanged.",
     "branding": {
       "icon": "Zap"
     },
     "server": "./server.ts",
     "skills": [
       "skills"
+    ]
+  },
+  "bbMarketplace": {
+    "category": "thread-content",
+    "secondaryCategories": [
+      "memory-and-context"
+    ],
+    "screenshots": [
+      "./screenshots/composer-skill-menu.png",
+      "./screenshots/composer-skill-pill.png"
     ]
   },
   "devDependencies": {
