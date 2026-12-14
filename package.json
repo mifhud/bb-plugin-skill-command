@@ -1,0 +1,45 @@
+{
+  "name": "bb-plugin-skill-command",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Invoke any bb skill by name from the composer and resolve it to its absolute SKILL.md path as agent-only context.",
+  "keywords": [
+    "bb",
+    "bb-plugin",
+    "skill",
+    "mention"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "types": "bb plugin types",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build": "bb plugin build ."
+  },
+  "engines": {
+    "bb": ">=0.50",
+    "bbPluginSdk": ">=0.6.202"
+  },
+  "bb": {
+    "name": "Skill command",
+    "description": "Type $skill:<name> in the composer, pick a bb skill (project, user, plugin, or provider-native), and let bb resolve it to an agent-only context with the absolute SKILL.md path on the thread's host.",
+    "branding": {
+      "icon": "Zap"
+    },
+    "server": "./server.ts",
+    "skills": [
+      "skills"
+    ]
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.202",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.20.1",
+    "@types/react": "^19.2.18",
+    "better-sqlite3": "^12.11.1",
+    "cron-parser": "^5.10.7",
+    "hono": "^4.13.2",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.4"
+  }
+}
