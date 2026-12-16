@@ -44,7 +44,57 @@ function encodeItemId(id: string): string {
   return Buffer.from(id, "utf8").toString("base64url");
 }
 
+// Skill listings name some providers differently from thread provider ids
+// (for example `grok-build` for `acp-grok`), so compare normalized names.
+const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
+  "grok-build": "grok",
+  hermes: "hermes-agent",
+};
+
+function normalizeProvider(provider: string): string {
+  const trimmed = provider.trim().toLowerCase();
+  const bare = trimmed.startsWith("acp-") ? trimmed.slice("acp-".length) : trimmed;
+  return PROVIDER_ALIASES[bare] ?? bare;
+}
+
+function isUniversalSkill(skill: SkillCandidate): boolean {
+  return (
+    skill.providers.length === 0 ||
+    skill.providers.some((provider) => normalizeProvider(provider) === "shared") ||
+    skill.scope.startsWith("bb-") ||
+    skill.scope.startsWith("shared-") ||
+    skill.scope === "plugin"
+  );
+}
+
+function matchesThreadProvider(
+  skill: SkillCandidate,
+  providerId: string | null,
+): boolean {
+  if (isUniversalSkill(skill)) {
+    return true;
+  }
+  if (providerId === null || providerId.trim() === "") {
+    // A new-thread draft has no thread to read the selected provider from,
+    // so provider-native skills stay hidden until the thread exists.
+    return false;
+  }
+  const wanted = normalizeProvider(providerId);
+  return skill.providers.some(
+    (provider) => normalizeProvider(provider) === wanted,
+  );
+}
+
 export default function plugin(bb: BbPluginApi) {
+  const settings = bb.settings.define({
+    filterByProvider: {
+      type: "boolean",
+      label: "Filter by thread provider",
+      description:
+        "Show only skills for the provider selected in this thread, plus bb, plugin and shared skills. Turn off to show skills for every provider.",
+      default: true,
+    },
+  });
   const cache = new Map<string, { at: number; skills: SkillCandidate[] }>();
   const stash = new Map<string, StashedSkill>();
 
@@ -63,17 +113,20 @@ export default function plugin(bb: BbPluginApi) {
     return skills;
   }
 
-  async function environmentIdFor(
+  async function threadInfoFor(
     threadId: string | null,
-  ): Promise<string | null> {
+  ): Promise<{ environmentId: string | null; providerId: string | null }> {
     if (threadId === null) {
-      return null;
+      return { environmentId: null, providerId: null };
     }
     try {
       const thread = await bb.sdk.threads.get({ threadId });
-      return thread.environmentId ?? null;
+      return {
+        environmentId: thread.environmentId ?? null,
+        providerId: thread.providerId ?? null,
+      };
     } catch {
-      return null;
+      return { environmentId: null, providerId: null };
     }
   }
 
@@ -103,7 +156,14 @@ export default function plugin(bb: BbPluginApi) {
           ? raw.slice(SKILL_PREFIX.length)
           : raw
       ).toLowerCase();
-      const environmentId = await environmentIdFor(threadId);
+      const { environmentId, providerId } = await threadInfoFor(threadId);
+      // Re-read inside the handler so a settings change applies without a reload.
+      let filterByProvider = true;
+      try {
+        filterByProvider = (await settings.get()).filterByProvider;
+      } catch {
+        filterByProvider = true;
+      }
       let skills: SkillCandidate[];
       try {
         skills = await listSkills(projectId, environmentId);
@@ -113,7 +173,8 @@ export default function plugin(bb: BbPluginApi) {
       const matches = skills
         .filter(
           (skill) =>
-            needle === "" || skill.name.toLowerCase().includes(needle),
+            (needle === "" || skill.name.toLowerCase().includes(needle)) &&
+            (!filterByProvider || matchesThreadProvider(skill, providerId)),
         )
         .sort((a, b) => {
           const rank = (name: string) =>

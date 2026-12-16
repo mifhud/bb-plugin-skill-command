@@ -32,6 +32,17 @@ const SKILLS = [
     registrySkillId: null,
   },
   {
+    id: "skill_shared_note",
+    name: "shared-note",
+    description: null,
+    providers: ["opencode"],
+    scope: "shared-project",
+    pluginId: null,
+    filePath: "/work/one/.bb/skills/shared-note/SKILL.md",
+    manageable: true,
+    registrySkillId: null,
+  },
+  {
     id: "skill_broken",
     name: "broken-skill",
     description: null,
@@ -46,11 +57,21 @@ const SKILLS = [
 
 let booted: FakePluginHost | null = null;
 
-async function boot() {
-  const host = createFakePluginHost({ pluginId: "skill-command" });
+interface BootOptions {
+  providerId?: string | null;
+  filterByProvider?: boolean;
+}
+
+async function boot(options: BootOptions = {}) {
+  const { providerId = "codex", filterByProvider } = options;
+  const host = createFakePluginHost({
+    pluginId: "skill-command",
+    ...(filterByProvider === undefined ? {} : { settings: { filterByProvider } }),
+  });
   host.harness.sdk.stub("skills.list", async () => ({ skills: SKILLS }));
   host.harness.sdk.stub("threads.get", async () => ({
     environmentId: "env_1",
+    providerId,
   }));
   await plugin(host.bb);
   const provider = host.harness.registrations.mentionProviders[0];
@@ -88,7 +109,7 @@ describe("skill-command mention provider", () => {
   });
 
   it("searches by bare name and marks provider skills read-only", async () => {
-    const provider = await boot();
+    const provider = await boot({ providerId: "acp-opencode" });
     const items = await provider.search({
       trigger: "$",
       query: "humanizer",
@@ -98,6 +119,64 @@ describe("skill-command mention provider", () => {
     });
     expect(items.map((item) => item.title)).toEqual(["skill:humanizer"]);
     expect(items[0]?.subtitle).toContain("read-only");
+  });
+
+  it("hides skills from other providers by default", async () => {
+    const provider = await boot();
+    const items = await provider.search({
+      trigger: "$",
+      query: "humanizer",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items).toEqual([]);
+  });
+
+  it("shows every provider's skills when filterByProvider is off", async () => {
+    const provider = await boot({ filterByProvider: false });
+    const items = await provider.search({
+      trigger: "$",
+      query: "humanizer",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual(["skill:humanizer"]);
+  });
+
+  it("shows shared skills on a non-matching provider thread", async () => {
+    const provider = await boot();
+    const items = await provider.search({
+      trigger: "$",
+      query: "shared",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual(["skill:shared-note"]);
+  });
+
+  it("hides provider skills when the thread provider is unknown", async () => {
+    const provider = await boot({ providerId: null });
+    const items = await provider.search({
+      trigger: "$",
+      query: "humanizer",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items).toEqual([]);
+    const universal = await provider.search({
+      trigger: "$",
+      query: "broken",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(universal.map((item) => item.title)).toEqual([
+      "skill:broken-skill",
+    ]);
   });
 
   it("returns nothing without a project", async () => {

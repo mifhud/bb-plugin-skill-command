@@ -12,7 +12,7 @@ The path is absolute on the host that runs the thread, so a thread on a remote h
 
 ## How the menu is built
 
-The rows come from `bb.sdk.skills.list` for the thread's project and environment, which is the same index bb uses elsewhere. Each row's subtitle names the providers that publish the skill; a file published by several providers is listed once, and a bundled provider skill is marked read-only. The menu accepts `$<name>` and the longer `$skill:<name>`, both matched against the same list.
+The rows come from `bb.sdk.skills.list` for the thread's project and environment, which is the same index bb uses elsewhere. Each row's subtitle names the providers that publish the skill; a file published by several providers is listed once, and a bundled provider skill is marked read-only. The menu accepts `$<name>` and the longer `$skill:<name>`, both matched against the same list. By default the list is filtered to the provider selected in the thread, with bb, plugin and shared skills always shown. The `filterByProvider` setting turns that filtering off. On a new thread, where no thread id exists to read the provider from, only bb, plugin and shared skills show until the thread is created.
 
 ## Coverage
 
