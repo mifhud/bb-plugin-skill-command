@@ -76,8 +76,8 @@ function matchesThreadProvider(
   }
   if (providerId === null || providerId.trim() === "") {
     // A new-thread draft has no thread to read the selected provider from,
-    // so provider-native skills stay hidden until the thread exists.
-    return false;
+    // so its menu stays unfiltered by provider.
+    return true;
   }
   const wanted = normalizeProvider(providerId);
   return skill.providers.some(
@@ -91,7 +91,7 @@ export default function plugin(bb: BbPluginApi) {
       type: "boolean",
       label: "Filter by thread provider",
       description:
-        "Show only skills for the provider selected in this thread, plus bb, plugin and shared skills. Turn off to show skills for every provider.",
+        "Show only skills for the provider selected in this thread, plus bb, plugin and shared skills; new threads are not filtered. Turn off to show skills for every provider.",
       default: true,
     },
   });

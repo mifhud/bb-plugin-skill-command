@@ -157,7 +157,7 @@ describe("skill-command mention provider", () => {
     expect(items.map((item) => item.title)).toEqual(["skill:shared-note"]);
   });
 
-  it("hides provider skills when the thread provider is unknown", async () => {
+  it("shows every provider's skills when the thread provider is unknown", async () => {
     const provider = await boot({ providerId: null });
     const items = await provider.search({
       trigger: "$",
@@ -166,7 +166,7 @@ describe("skill-command mention provider", () => {
       threadId: "thr_1",
       experimental_signal: signal,
     });
-    expect(items).toEqual([]);
+    expect(items.map((item) => item.title)).toEqual(["skill:humanizer"]);
     const universal = await provider.search({
       trigger: "$",
       query: "broken",
