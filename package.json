@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-skill-command",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Invoke any bb skill by name from the composer and resolve it to its absolute SKILL.md path as agent-only context.",
   "keywords": [
