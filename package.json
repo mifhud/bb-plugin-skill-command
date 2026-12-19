@@ -15,9 +15,7 @@
     "composer",
     "mention",
     "agent-context",
-    "skill-md",
-    "acp",
-    "context"
+    "skill-md"
   ],
   "license": "MIT",
   "scripts": {
