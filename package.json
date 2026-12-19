@@ -1,13 +1,17 @@
 {
   "name": "bb-plugin-skill-command",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "type": "module",
-  "description": "Invoke any bb skill with $ or a provider command with # from the composer and resolve it to an absolute markdown path as agent-only context.",
+  "description": "Invoke any bb skill with $, or a provider command or agent definition with # from the composer and resolve it to an absolute markdown path as agent-only context.",
   "keywords": [
     "bb",
     "bb-plugin",
     "skill",
     "skills",
+    "command",
+    "commands",
+    "agent",
+    "agents",
     "composer",
     "mention",
     "agent-context",
@@ -28,7 +32,7 @@
   },
   "bb": {
     "name": "Skill command",
-    "description": "Type $ in the composer and pull any bb skill into the thread, or type # to pick a provider command markdown file from the thread host. Picking an entry attaches an agent-only context naming its absolute path on the thread's host, so a remote thread resolves to the remote path. The $ menu is bb's own skill index for the thread's project and environment, covering bb-staged skills and the skills indexed for Codex, Claude Code, Pi, Cursor, OpenCode, omp, Grok Build, Hermes Agent and ACP agents. The # menu scans provider command roots on the host: .claude/commands and ~/.claude/commands for Claude Code, .opencode/commands and ~/.config/opencode/commands for OpenCode, and .omp/commands and ~/.omp/agent/commands for omp. Both menus name the provider on each row, the # menu also names project or user scope and shows the command description from frontmatter, and nested command files use colon-separated names. `$skill:<name>` and `$<name>` match the same skill entry, `#command:<name>` and `#<name>` match the same command entry, and an entry whose file cannot be found falls back to an agent-readable hint instead of blocking the send. While it is installed this plugin holds the `$` and `#` composer triggers. By default both menus are filtered to the provider selected in the thread, plus bb, plugin and shared skills for $; the `filterByProvider` setting turns the filter off, and a new thread is not filtered by provider.",
+    "description": "Type $ in the composer and pull any bb skill into the thread, or type # to pick a provider command markdown file or provider agent definition from the thread host. Picking an entry attaches an agent-only context naming its absolute path on the thread's host, so a remote thread resolves to the remote path. The $ menu is bb's own skill index for the thread's project and environment, covering bb-staged skills and the skills indexed for Codex, Claude Code, Pi, Cursor, OpenCode, omp, Grok Build, Hermes Agent and ACP agents. The # trigger scans provider command roots and provider agent roots on the host. Command roots: .claude/commands and ~/.claude/commands for Claude Code, .opencode/commands and ~/.config/opencode/commands for OpenCode, and .omp/commands and ~/.omp/agent/commands for omp. Agent roots: .claude/agents and ~/.claude/agents for Claude Code, .opencode/agents and ~/.config/opencode/agents for OpenCode, and .omp/agents and ~/.omp/agent/agents for omp, using frontmatter names or OpenCode path-derived IDs for nested agents. Every group names the provider on each row, the Commands and Agents groups also name project or user scope and show the frontmatter description, and nested command files use colon-separated names while nested OpenCode agents use slash-separated IDs. `$skill:<name>` and `$<name>` match the same skill entry, `#command:<name>` and `#<name>` match the same command entry, `#agent:<name>` and `#<name>` match the same agent entry, and an entry whose file cannot be found falls back to an agent-readable hint instead of blocking the send. While it is installed this plugin holds the $ and # composer triggers. By default all three groups are filtered to the provider selected in the thread, plus bb, plugin and shared skills for $; the `filterByProvider` setting turns the filter off, and a new thread is not filtered by provider.",
     "branding": {
       "icon": "Zap"
     },

@@ -97,7 +97,10 @@ interface CommandBootOptions {
   contentByPath?: Record<string, string>;
 }
 
-async function bootCommands(options: CommandBootOptions = {}) {
+async function bootNative(
+  mentionId: "provider-command" | "provider-agent",
+  options: CommandBootOptions = {},
+) {
   const {
     providerId = "claude-code",
     filterByProvider,
@@ -169,13 +172,21 @@ async function bootCommands(options: CommandBootOptions = {}) {
   });
   await plugin(host.bb);
   const provider = host.harness.registrations.mentionProviders.find(
-    (candidate) => candidate.triggers?.includes("#"),
+    (candidate) => candidate.id === mentionId,
   );
   if (!provider) {
-    throw new Error("command mention provider was not registered");
+    throw new Error(`${mentionId} mention provider was not registered`);
   }
   booted = host;
   return provider;
+}
+
+async function bootCommands(options: CommandBootOptions = {}) {
+  return bootNative("provider-command", options);
+}
+
+async function bootAgents(options: CommandBootOptions = {}) {
+  return bootNative("provider-agent", options);
 }
 
 afterEach(async () => {
@@ -335,7 +346,7 @@ describe("provider command mention provider", () => {
     expect(provider.triggers).toEqual(["#"]);
     expect(
       booted?.harness.registrations.mentionProviders.map((entry) => entry.id),
-    ).toEqual(["skill-command", "provider-command"]);
+    ).toEqual(["skill-command", "provider-command", "provider-agent"]);
   });
 
   it("scans project and user command roots with nested names and frontmatter descriptions", async () => {
@@ -362,7 +373,7 @@ describe("provider command mention provider", () => {
       experimental_signal: signal,
     });
     expect(review).toHaveLength(1);
-    expect(review[0]?.title).toBe("command:review");
+    expect(review[0]?.title).toBe("#command:review");
     expect(review[0]?.subtitle).toBe(
       "claude-code · project · Review code carefully",
     );
@@ -374,7 +385,7 @@ describe("provider command mention provider", () => {
       threadId: "thr_1",
       experimental_signal: signal,
     });
-    expect(nested.map((item) => item.title)).toEqual(["command:nested:ship"]);
+    expect(nested.map((item) => item.title)).toEqual(["#command:nested:ship"]);
     expect(nested[0]?.subtitle).toBe("claude-code · project");
 
     const global = await provider.search({
@@ -384,7 +395,7 @@ describe("provider command mention provider", () => {
       threadId: "thr_1",
       experimental_signal: signal,
     });
-    expect(global.map((item) => item.title)).toEqual(["command:global"]);
+    expect(global.map((item) => item.title)).toEqual(["#command:global"]);
     expect(global[0]?.subtitle).toContain("user");
   });
 
@@ -460,7 +471,7 @@ describe("provider command mention provider", () => {
       threadId: "thr_1",
       experimental_signal: signal,
     });
-    expect(items.map((item) => item.title)).toEqual(["command:plan"]);
+    expect(items.map((item) => item.title)).toEqual(["#command:plan"]);
   });
 
   it("shows every provider's commands when filterByProvider is off", async () => {
@@ -484,8 +495,8 @@ describe("provider command mention provider", () => {
       experimental_signal: signal,
     });
     expect(items.map((item) => item.title)).toEqual([
-      "command:plan",
-      "command:review",
+      "#command:plan",
+      "#command:review",
     ]);
   });
 
@@ -509,8 +520,8 @@ describe("provider command mention provider", () => {
       experimental_signal: signal,
     });
     expect(unknown.map((item) => item.title)).toEqual([
-      "command:plan",
-      "command:review",
+      "#command:plan",
+      "#command:review",
     ]);
 
     await booted?.harness.dispose();
@@ -535,8 +546,8 @@ describe("provider command mention provider", () => {
       experimental_signal: signal,
     });
     expect(items.map((item) => item.title)).toEqual([
-      "command:plan",
-      "command:review",
+      "#command:plan",
+      "#command:review",
     ]);
     expect(booted?.harness.sdk.callsTo("projects.get")).toHaveLength(1);
     expect(booted?.harness.sdk.callsTo("environments.get")).toHaveLength(0);
@@ -569,7 +580,7 @@ describe("provider command mention provider", () => {
       threadId: "thr_1",
       experimental_signal: signal,
     });
-    expect(item?.title).toBe("command:nested:ship");
+    expect(item?.title).toBe("#command:nested:ship");
     const readCalls = booted?.harness.sdk.callsTo("files.read") ?? [];
     expect(readCalls).toHaveLength(1);
     expect(readCalls[0]?.[0]).toMatchObject({
@@ -601,10 +612,10 @@ describe("provider command mention provider", () => {
       experimental_signal: signal,
     });
     expect(items.map((item) => item.title)).toEqual([
-      "command:broken",
-      "command:good",
+      "#command:broken",
+      "#command:good",
     ]);
-    expect(items.find((item) => item.title === "command:good")?.subtitle).toContain(
+    expect(items.find((item) => item.title === "#command:good")?.subtitle).toContain(
       "Works",
     );
   });
@@ -627,7 +638,7 @@ describe("provider command mention provider", () => {
       threadId: "thr_1",
       experimental_signal: signal,
     });
-    expect(items.map((item) => item.title)).toEqual(["command:review"]);
+    expect(items.map((item) => item.title)).toEqual(["#command:review"]);
   });
 
   it("stops immediately when the search signal is already aborted", async () => {
@@ -655,6 +666,454 @@ describe("provider command mention provider", () => {
   it("does not block the send for an unknown command item", async () => {
     const provider = await bootCommands();
     const { context } = await provider.resolve("unknown-item");
+    expect(context).toContain("could not resolve an absolute markdown path");
+  });
+});
+
+describe("provider agent mention provider", () => {
+  it("registers a separate Agents provider on the # trigger", async () => {
+    const provider = await bootAgents();
+    expect(provider.id).toBe("provider-agent");
+    expect(provider.label).toBe("Agents");
+    expect(provider.triggers).toEqual(["#"]);
+    expect(
+      booted?.harness.registrations.mentionProviders.map((entry) => entry.id),
+    ).toEqual(["skill-command", "provider-command", "provider-agent"]);
+  });
+
+  it("scans project and user agent roots with provider-specific names and frontmatter", async () => {
+    const claudeProject = "/work/project/.claude/agents";
+    const claudeUser = "/home/me/.claude/agents";
+    const opencodeProject = "/work/project/.opencode/agents";
+    const opencodeUser = "/home/me/.config/opencode/agents";
+    const ompProject = "/work/project/.omp/agents";
+    const ompUser = "/home/me/.omp/agent/agents";
+    const provider = await bootAgents({
+      providerId: null,
+      filesByPath: {
+        [claudeProject]: ["reviewer.md", "docs.md", "nested/extra.md"],
+        [claudeUser]: ["global.md"],
+        [opencodeProject]: ["team/reviewer.md", "custom.md", "notes.txt"],
+        [opencodeUser]: ["global-opencode.md"],
+        [ompProject]: ["omp-agent.md", "missing-description.md"],
+        [ompUser]: ["global-omp.md"],
+      },
+      contentByPath: {
+        [`${claudeProject}/reviewer.md`]:
+          "---\nname: code-reviewer\ndescription: Reviews code carefully\n---\n# Review",
+        [`${claudeProject}/docs.md`]:
+          "---\ndescription: Documentation only\n---\n",
+        [`${claudeProject}/nested/extra.md`]:
+          '---\nname: extra-helper\ndescription: "Nested helper"\n---\n',
+        [`${claudeUser}/global.md`]:
+          "---\nname: global-reviewer\ndescription: Global review\n---\n",
+        [`${opencodeProject}/team/reviewer.md`]:
+          "---\ndescription: Nested OpenCode agent\n---\n",
+        [`${opencodeProject}/custom.md`]:
+          "---\nname: opencode-custom\ndescription: Custom ID\n---\n",
+        [`${opencodeUser}/global-opencode.md`]:
+          "---\nname: global-opencode\ndescription: Global OpenCode\n---\n",
+        [`${ompProject}/omp-agent.md`]:
+          "---\nname: omp-agent\ndescription: OMP helper\n---\n",
+        [`${ompProject}/missing-description.md`]:
+          "---\nname: no-description\n---\n",
+        [`${ompUser}/global-omp.md`]:
+          "---\nname: global-omp\ndescription: Global OMP\n---\n",
+      },
+    });
+    const all = await provider.search({
+      trigger: "#",
+      query: "agent:",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(all).toHaveLength(8);
+    expect(new Set(all.map((item) => item.title))).toEqual(
+      new Set([
+        "#agent:code-reviewer",
+        "#agent:extra-helper",
+        "#agent:global-opencode",
+        "#agent:global-omp",
+        "#agent:global-reviewer",
+        "#agent:omp-agent",
+        "#agent:opencode-custom",
+        "#agent:team/reviewer",
+      ]),
+    );
+
+    const claude = await provider.search({
+      trigger: "#",
+      query: "code-reviewer",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(claude.map((item) => item.title)).toEqual(["#agent:code-reviewer"]);
+    expect(claude[0]?.subtitle).toBe(
+      "claude-code · project · Reviews code carefully",
+    );
+
+    const nested = await provider.search({
+      trigger: "#",
+      query: "team",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(nested.map((item) => item.title)).toEqual(["#agent:team/reviewer"]);
+    expect(nested[0]?.subtitle).toBe(
+      "opencode · project · Nested OpenCode agent",
+    );
+
+    const overridden = await provider.search({
+      trigger: "#",
+      query: "opencode-custom",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(overridden.map((item) => item.title)).toEqual([
+      "#agent:opencode-custom",
+    ]);
+    expect(overridden[0]?.subtitle).toBe("opencode · project · Custom ID");
+
+    const globalOpencode = await provider.search({
+      trigger: "#",
+      query: "global-opencode",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(globalOpencode.map((item) => item.title)).toEqual([
+      "#agent:global-opencode",
+    ]);
+    expect(globalOpencode[0]?.subtitle).toBe(
+      "opencode · user · Global OpenCode",
+    );
+
+    const omp = await provider.search({
+      trigger: "#",
+      query: "omp-agent",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(omp.map((item) => item.title)).toEqual(["#agent:omp-agent"]);
+    expect(omp[0]?.subtitle).toBe("omp · project · OMP helper");
+
+    const globalOmp = await provider.search({
+      trigger: "#",
+      query: "global-omp",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(globalOmp.map((item) => item.title)).toEqual(["#agent:global-omp"]);
+    expect(globalOmp[0]?.subtitle).toBe("omp · user · Global OMP");
+
+    for (const skipped of ["docs", "no-description"]) {
+      const items = await provider.search({
+        trigger: "#",
+        query: skipped,
+        projectId: "proj_1",
+        threadId: "thr_1",
+        experimental_signal: signal,
+      });
+      expect(items).toEqual([]);
+    }
+  });
+
+  it("resolves a picked agent to its absolute markdown path", async () => {
+    const projectRoot = "/work/project/.claude/agents";
+    const provider = await bootAgents({
+      filesByPath: { [projectRoot]: ["reviewer.md"] },
+      contentByPath: {
+        [`${projectRoot}/reviewer.md`]:
+          "---\nname: code-reviewer\ndescription: Reviews code\n---\n",
+      },
+    });
+    const [item] = await provider.search({
+      trigger: "#",
+      query: "agent:code",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    if (!item) {
+      throw new Error("expected a search result");
+    }
+    const { context } = await provider.resolve(item.id);
+    expect(context).toContain(
+      "Context for /agent:code-reviewer (resolved by bb): read /work/project/.claude/agents/reviewer.md before continuing",
+    );
+  });
+
+  it("prefers a project agent over a user agent with the same name", async () => {
+    const projectRoot = "/work/project/.claude/agents";
+    const userRoot = "/home/me/.claude/agents";
+    const provider = await bootAgents({
+      filesByPath: {
+        [projectRoot]: ["shared.md"],
+        [userRoot]: ["shared.md"],
+      },
+      contentByPath: {
+        [`${projectRoot}/shared.md`]:
+          "---\nname: shared-agent\ndescription: Project agent\n---\n",
+        [`${userRoot}/shared.md`]:
+          "---\nname: shared-agent\ndescription: User agent\n---\n",
+      },
+    });
+    const items = await provider.search({
+      trigger: "#",
+      query: "shared",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0]?.subtitle).toContain("Project agent");
+    expect(items[0]?.subtitle).not.toContain("User agent");
+    const { context } = await provider.resolve(items[0]?.id ?? "");
+    expect(context).toContain("/work/project/.claude/agents/shared.md");
+  });
+
+  it("filters agents to the thread provider by default", async () => {
+    const provider = await bootAgents({
+      providerId: "acp-opencode",
+      filesByPath: {
+        "/work/project/.claude/agents": ["claude.md"],
+        "/work/project/.opencode/agents": ["plan.md"],
+        "/work/project/.omp/agents": ["omp.md"],
+      },
+      contentByPath: {
+        "/work/project/.claude/agents/claude.md":
+          "---\nname: claude-agent\ndescription: Claude\n---\n",
+        "/work/project/.opencode/agents/plan.md":
+          "---\nname: opencode-agent\ndescription: OpenCode\n---\n",
+        "/work/project/.omp/agents/omp.md":
+          "---\nname: omp-agent\ndescription: OMP\n---\n",
+      },
+    });
+    const items = await provider.search({
+      trigger: "#",
+      query: "",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual(["#agent:opencode-agent"]);
+  });
+
+  it("shows every provider's agents when filterByProvider is off", async () => {
+    const provider = await bootAgents({
+      providerId: "acp-opencode",
+      filterByProvider: false,
+      filesByPath: {
+        "/work/project/.claude/agents": ["claude.md"],
+        "/work/project/.opencode/agents": ["plan.md"],
+      },
+      contentByPath: {
+        "/work/project/.claude/agents/claude.md":
+          "---\nname: claude-agent\n---\n",
+        "/work/project/.opencode/agents/plan.md":
+          "---\nname: opencode-agent\n---\n",
+      },
+    });
+    const items = await provider.search({
+      trigger: "#",
+      query: "",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual([
+      "#agent:claude-agent",
+      "#agent:opencode-agent",
+    ]);
+  });
+
+  it("leaves new and unknown-provider agent menus unfiltered", async () => {
+    const provider = await bootAgents({
+      providerId: null,
+      filesByPath: {
+        "/work/project/.claude/agents": ["claude.md"],
+        "/work/project/.opencode/agents": ["plan.md"],
+      },
+      contentByPath: {
+        "/work/project/.claude/agents/claude.md":
+          "---\nname: claude-agent\n---\n",
+        "/work/project/.opencode/agents/plan.md":
+          "---\nname: opencode-agent\n---\n",
+      },
+    });
+    const unknown = await provider.search({
+      trigger: "#",
+      query: "",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(unknown.map((item) => item.title)).toEqual([
+      "#agent:claude-agent",
+      "#agent:opencode-agent",
+    ]);
+
+    await booted?.harness.dispose();
+    const newThread = await bootAgents({
+      projectSources: [
+        { hostId: "host_new", path: "/work/new", isDefault: true },
+      ],
+      filesByPath: {
+        "/work/new/.claude/agents": ["claude.md"],
+        "/work/new/.opencode/agents": ["plan.md"],
+      },
+      contentByPath: {
+        "/work/new/.claude/agents/claude.md":
+          "---\nname: claude-agent\n---\n",
+        "/work/new/.opencode/agents/plan.md":
+          "---\nname: opencode-agent\n---\n",
+      },
+    });
+    const items = await newThread.search({
+      trigger: "#",
+      query: "",
+      projectId: "proj_1",
+      threadId: null,
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual([
+      "#agent:claude-agent",
+      "#agent:opencode-agent",
+    ]);
+    expect(booted?.harness.sdk.callsTo("projects.get")).toHaveLength(1);
+    expect(booted?.harness.sdk.callsTo("environments.get")).toHaveLength(0);
+    expect(
+      (booted?.harness.sdk.callsTo("files.list")[0]?.[0] as { hostId?: string })
+        ?.hostId,
+    ).toBe("host_new");
+  });
+
+  it("resolves a remote host workspace and Windows agent paths", async () => {
+    const agentDir = "C:\\work\\project\\.opencode\\agents";
+    const agentFile = "C:\\work\\project\\.opencode\\agents\\nested\\ship.md";
+    const provider = await bootAgents({
+      providerId: "opencode",
+      environment: {
+        hostId: "host_remote",
+        path: "C:\\work\\project",
+      },
+      homeDir: "C:\\Users\\me",
+      filesByPath: {
+        [agentDir]: ["nested\\ship.md"],
+      },
+      contentByPath: {
+        [agentFile]: "---\ndescription: Deploy it\n---\n",
+      },
+    });
+    const [item] = await provider.search({
+      trigger: "#",
+      query: "ship",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(item?.title).toBe("#agent:nested/ship");
+    const readCalls = booted?.harness.sdk.callsTo("files.read") ?? [];
+    expect(readCalls).toHaveLength(1);
+    expect(readCalls[0]?.[0]).toMatchObject({
+      hostId: "host_remote",
+      path: agentFile,
+    });
+    expect(
+      booted?.harness.sdk.callsTo("hosts.directory")[0]?.[0],
+    ).toMatchObject({ hostId: "host_remote" });
+    const { context } = await provider.resolve(item?.id ?? "");
+    expect(context).toContain(agentFile);
+  });
+
+  it("ignores missing roots and unreadable files, keeping OpenCode path-derived names", async () => {
+    const claudeRoot = "/work/project/.claude/agents";
+    const opencodeRoot = "/work/project/.opencode/agents";
+    const provider = await bootAgents({
+      providerId: null,
+      filesByPath: {
+        [claudeRoot]: ["broken.md", "good.md"],
+        [opencodeRoot]: ["unreadable.md"],
+      },
+      contentByPath: {
+        [`${claudeRoot}/good.md`]:
+          "---\nname: good-agent\ndescription: Works\n---\n",
+      },
+    });
+    const items = await provider.search({
+      trigger: "#",
+      query: "",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual([
+      "#agent:good-agent",
+      "#agent:unreadable",
+    ]);
+    expect(
+      items.find((item) => item.title === "#agent:good-agent")?.subtitle,
+    ).toContain("Works");
+    expect(
+      items.find((item) => item.title === "#agent:unreadable")?.subtitle,
+    ).toBe("opencode · project");
+  });
+
+  it("still scans project agents when the host home directory is unavailable", async () => {
+    const projectRoot = "/work/project/.claude/agents";
+    const provider = await bootAgents({
+      homeError: true,
+      filesByPath: {
+        [projectRoot]: ["reviewer.md"],
+      },
+      contentByPath: {
+        [`${projectRoot}/reviewer.md`]:
+          "---\nname: code-reviewer\n---\n",
+      },
+    });
+    const items = await provider.search({
+      trigger: "#",
+      query: "code",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: signal,
+    });
+    expect(items.map((item) => item.title)).toEqual(["#agent:code-reviewer"]);
+  });
+
+  it("stops immediately when the agent search signal is already aborted", async () => {
+    const provider = await bootAgents({
+      filesByPath: {
+        "/work/project/.claude/agents": ["reviewer.md"],
+      },
+      contentByPath: {
+        "/work/project/.claude/agents/reviewer.md":
+          "---\nname: code-reviewer\n---\n",
+      },
+    });
+    const controller = new AbortController();
+    controller.abort();
+    const items = await provider.search({
+      trigger: "#",
+      query: "code",
+      projectId: "proj_1",
+      threadId: "thr_1",
+      experimental_signal: controller.signal,
+    });
+    expect(items).toEqual([]);
+    expect(booted?.harness.sdk.callsTo("files.list")).toHaveLength(0);
+  });
+
+  it("does not block the send for an unknown agent item", async () => {
+    const provider = await bootAgents();
+    const { context } = await provider.resolve("unknown-item");
+    expect(context).toContain("/agent:selected agent");
     expect(context).toContain("could not resolve an absolute markdown path");
   });
 });
